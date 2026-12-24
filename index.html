@@ -687,6 +687,15 @@
         }
       }
       @media (max-width: 680px) {
+        #open {
+          transform: translate(-50%, 0);
+          font-size: 13px;
+        }
+        #open:before {
+          top: -10px;
+          bottom: auto;
+          transform: translateX(-50%) rotate(225deg);
+        }
         #tools {
           gap: 2px;
           padding: 6px;
@@ -1926,54 +1935,271 @@
       const plush = toy(gift.root, 0, 0.1, 0, 0.59, pink, true);
       plush.visible = false;
       batch(plush);
-      const baby = group(scene, -1.94, 1.367, 0.301),
-        toddler = group(baby);
-      toddler.rotation.set(-0.32, 0.19, 0.14, 'YXZ');
-      const peach = mat('#ffb487'),
+      // Toddler: keep hair and ears together, with separate pivots for the expression and hands.
+      const baby = group(scene),
+        toddler = group(baby),
+        hairAndFace = group(toddler);
+      const peach = mat('#ffc39d'),
         blush = mat('#ff7873'),
-        hair = mat('#663026', 'wool'),
-        bonnet = mat('#ffafbb', 'knit');
-      ball(toddler, bonnet, 0, 0.057, -0.076, 0.573, 0.569, 0.476);
-      for (let s of [-1, 1]) {
-        ball(toddler, bonnet, s * 0.375, 0.445, -0.063, 0.164, 0.169, 0.151);
-        ball(toddler, cream, s * 0.392, 0.466, 0.025, 0.106, 0.119, 0.079);
-        ball(toddler, peach, s * 0.46, -0.074, 0.134, 0.099, 0.108, 0.068);
+        cocoa = mat('#57232a');
+      const chestnut = mat('#512525'),
+        caramel = mat('#6c3429'),
+        locks = mat('#592624'),
+        pajamas = mat('#ff9cb6', 'knit'),
+        roseRibbon = mat('#ff628e'),
+        pip = mat('#ffd1d5');
+
+      // The cheek colour is painted onto the curved skin, fading naturally at the edges.
+      const complexion = texture(512, 512, (g, w, h) => {
+        fill(g, '#ffcca6', 0, 0, w, h);
+        for (const s of [-1, 1]) {
+          g.save();
+          g.translate(w * (0.5 + s * 0.274), h * 0.64);
+          g.scale(1, 0.7);
+          spot(g, 0, 0, 86, [
+            [0, '#ff6176f7'],
+            [0.42, '#ff7383d6'],
+            [0.8, '#ff8b902d'],
+            [1, '#ff8b9000'],
+          ]);
+          for (let i = 0; i < 3; i++) {
+            g.beginPath();
+            g.ellipse((i - 1) * 14, -6 + (i % 2) * 5, 2.7, 7, 0.36, 0, tau);
+            g.fillStyle = '#ffe2c5b0';
+            g.fill();
+          }
+          g.restore();
+        }
+      });
+      const skin = new T.MeshStandardMaterial({
+        map: complexion,
+        roughness: 0.78,
+        emissive: '#49211b',
+        emissiveIntensity: 0.36,
+      });
+      const cheeks = new T.SphereGeometry(1, 64, 48);
+      const cheekWidth = (y) => 0.523 + 0.039 * Math.exp(-(((y + 0.36) / 0.34) ** 2));
+      function faceDepth(x, y) {
+        const v = (y + 0.024) / 0.477;
+        return 0.116 + 0.452 * sqrt(max(0, 1 - v * v - (x / cheekWidth(v)) ** 2));
       }
-      ball(toddler, peach, 0, -0.044, 0.11, 0.493, 0.446, 0.424);
-      // The bangs sit under a fluffy band, with a pair of closed, crescent eyes.
-      for (let i = -4; i <= 4; i++) {
-        let a = i * 0.29,
-          x = sin(a) * 0.493,
-          y = 0.042 + cos(a) * 0.36;
-        ball(toddler, cream, x, y, 0.265, 0.104, 0.108, 0.101);
+      for (let i = 0, a = cheeks.attributes.position; i < a.count; i++) {
+        const v = a.getY(i),
+          x = a.getX(i) * cheekWidth(v),
+          y = v * 0.477 - 0.024;
+        a.setXYZ(i, x, y, 0.116 + a.getZ(i) * 0.452);
+        cheeks.attributes.uv.setXY(i, 0.5 + x / 1.12, 0.5 + y / 1.12);
       }
-      for (let i = -2; i <= 2; i++) {
-        let a = i * 0.404;
-        ball(
-          toddler,
-          hair,
-          0.349 * sin(a),
-          0.117 + 0.162 * cos(a),
-          0.393 - (0.04 * i * i) / 4,
-          0.101,
-          0.136 + (i % 2 === 0 ? 0.023 : 0),
-          0.059,
-        ).rotation.z = 0.46 - a * 0.46;
+      cheeks.computeVertexNormals();
+      mesh(hairAndFace, cheeks, skin);
+      ball(hairAndFace, chestnut, 0, 0.087, -0.054, 0.592, 0.564, 0.548);
+      ball(hairAndFace, chestnut, 0, 0.263, 0.089, 0.55, 0.383, 0.42);
+
+      // Rounded locks swept from the parting towards the temples.
+      function lock(p, color, line, width, thickness = 0.78) {
+        const curve = path(line),
+          n = 24,
+          sides = 14;
+        const geom = new T.TubeGeometry(curve, n, 1, sides);
+        const a = geom.attributes.position;
+        for (let i = 0; i <= n; i++) {
+          const t = i / n,
+            at = curve.getPointAt(t),
+            r = width * (0.018 + sin(PI * t) ** 0.53) * (1.15 - 0.29 * t);
+          for (let j = 0; j <= sides; j++) {
+            const k = i * (sides + 1) + j;
+            const v = V().fromBufferAttribute(a, k).sub(at).multiplyScalar(r);
+            v.z *= thickness;
+            a.setXYZ(k, at.x + v.x, at.y + v.y, at.z + v.z);
+          }
+        }
+        geom.computeVertexNormals();
+        mesh(p, geom, color);
       }
-      const cocoa = mat('#57232a');
+      for (const s of [-1, 1]) {
+        ball(hairAndFace, peach, s * 0.51, -0.107, 0.111, 0.098, 0.109, 0.071);
+        ball(hairAndFace, mat('#ff967f'), s * 0.548, -0.111, 0.159, 0.046, 0.062, 0.022);
+        lock(
+          hairAndFace,
+          chestnut,
+          [
+            [s * 0.27, 0.46, 0.245],
+            [s * 0.449, 0.272, 0.305],
+            [s * 0.493, 0.081, 0.253],
+            [s * 0.462, -0.116, 0.31],
+          ],
+          0.087,
+        );
+        lock(
+          hairAndFace,
+          locks,
+          [
+            [0.022, 0.58, 0.132],
+            [s * 0.21, 0.443, 0.362],
+            [s * 0.355, 0.276, 0.402],
+            [s * 0.469, 0.162, 0.311],
+          ],
+          0.116,
+        );
+        const bun = group(hairAndFace, s * 0.45, 0.492, -0.043);
+        bun.rotation.z = -s * 0.41;
+        ball(bun, chestnut, 0, 0.035, 0, 0.224, 0.228, 0.209);
+        ball(bun, locks, -0.054 * s, 0.064, 0.04, 0.19, 0.201, 0.178);
+        lock(
+          bun,
+          caramel,
+          [
+            [s * 0.172, 0.003, 0.102],
+            [s * 0.115, 0.146, 0.112],
+            [0, 0.232, 0.091],
+            [-s * 0.125, 0.233, 0.054],
+          ],
+          0.026,
+        );
+        lock(
+          bun,
+          locks,
+          [
+            [-s * 0.14, 0.138, 0.095],
+            [0, 0.202, 0.128],
+            [s * 0.119, 0.162, 0.092],
+            [s * 0.155, 0.094, 0.081],
+          ],
+          0.036,
+        );
+        const knot = group(hairAndFace, s * 0.411, 0.433, 0.336);
+        knot.rotation.set(-0.11, s * 0.61, -s * 0.44, 'YXZ');
+        for (let j of [-1, 1]) {
+          ball(knot, roseRibbon, j * 0.093, 0.015, 0, 0.108, 0.085, 0.06).rotation.z = j * 0.27;
+          ball(knot, pink, j * 0.11, 0.03, 0.025, 0.084, 0.067, 0.044).rotation.z = j * 0.23;
+          ball(knot, roseRibbon, j * 0.056, -0.067, -0.009, 0.044, 0.102, 0.031).rotation.z = j * 0.52;
+        }
+        ball(knot, roseRibbon, 0, 0, 0.045, 0.061, 0.063, 0.046);
+        heart(knot, cream, 0, 0.006, 0.093, 0.041);
+      }
+      lock(
+        hairAndFace,
+        locks,
+        [
+          [0.076, 0.583, 0.171],
+          [0.192, 0.4, 0.414],
+          [0.26, 0.27, 0.464],
+          [0.337, 0.186, 0.415],
+        ],
+        0.107,
+      );
+      lock(
+        hairAndFace,
+        locks,
+        [
+          [0.025, 0.59, 0.179],
+          [-0.079, 0.408, 0.436],
+          [-0.204, 0.271, 0.467],
+          [-0.343, 0.206, 0.375],
+        ],
+        0.128,
+      );
+      lock(
+        hairAndFace,
+        caramel,
+        [
+          [0.047, 0.558, 0.235],
+          [0.07, 0.399, 0.463],
+          [0.028, 0.247, 0.53],
+          [-0.098, 0.16, 0.523],
+        ],
+        0.106,
+      );
+      star(hairAndFace, gold, 0.402, 0.207, 0.441, 0.083, -0.33);
+      star(hairAndFace, cream, 0.402, 0.207, 0.461, 0.06, -0.33);
+      ball(hairAndFace, peach, 0, -0.126, 0.551, 0.041, 0.032, 0.029);
+      batch(hairAndFace);
+
+      // Separate sleepy, curious and laughing expressions.
       function smile(p, m, x, y, z, r, depth, width, curve = 0) {
         let pts = [];
         for (let i = -1; i <= 1; i += 0.5) pts.push([x + r * i, y - depth * (1 - i * i), z - i * curve - abs(i) * 0.009]);
         tube(p, m, pts, width, 14);
         for (let a of [pts[0], pts[4]]) ball(p, m, ...a, width);
       }
-      for (let s of [-1, 1]) {
-        smile(toddler, cocoa, s * 0.18, -0.043, 0.499, 0.069, 0.034, 0.012, s * 0.026);
-        ball(toddler, blush, s * 0.278, -0.131, 0.446, 0.083, 0.049, 0.021).rotation.y = s * 0.57;
-        ball(toddler, cream, s * 0.292, -0.119, 0.467, 0.011);
+      const girlEyes = [];
+      for (const s of [-1, 1]) {
+        const eye = group(toddler, s * 0.205, -0.064, faceDepth(0.205, -0.064));
+        eye.rotation.set(0.07, 0.35 * s, 0, 'YXZ');
+        const brow = group(eye, 0, 0.115, -0.003);
+        smile(brow, caramel, 0, 0, 0, 0.055, -0.018, 0.009);
+        const lid = group(eye),
+          bright = group(eye),
+          laugh = group(eye);
+        smile(lid, coal, 0, 0.012, 0.009, 0.086, 0.04, 0.014);
+        smile(laugh, coal, 0, -0.013, 0.009, 0.079, -0.054, 0.015);
+        for (let j of [0, 1]) {
+          tube(
+            lid,
+            coal,
+            [
+              [s * (0.057 + 0.019 * j), -0.011 + 0.015 * j, 0.006],
+              [s * (0.087 + 0.019 * j), -0.013 + 0.02 * j, 0.005],
+              [s * (0.107 + 0.017 * j), 0.004 + 0.023 * j, 0],
+            ],
+            0.008,
+            7,
+          );
+        }
+        ball(bright, coal, 0, 0, 0, 0.088, 0.1, 0.041);
+        ball(bright, mat('#8a432a', 'eye'), 0, -0.021, 0.013, 0.076, 0.073, 0.034);
+        ball(bright, coal, 0.005, 0.004, 0.027, 0.064, 0.07, 0.031);
+        ball(bright, basic('#fff9ee'), -0.022, 0.035, 0.055, 0.02);
+        ball(bright, cream, 0.037, -0.034, 0.052, 0.012);
+        tube(
+          bright,
+          coal,
+          [
+            [s * 0.047, 0.06, 0.019],
+            [s * 0.085, 0.052, 0.01],
+            [s * 0.113, 0.074, 0],
+          ],
+          0.01,
+          9,
+        );
+        for (let part of [brow, lid, bright, laugh]) batch(part);
+        girlEyes.push({ s, brow, lid, bright, laugh });
       }
-      ball(toddler, peach, 0, -0.111, 0.53, 0.053, 0.04, 0.035);
-      smile(toddler, cocoa, 0, -0.193, 0.514, 0.056, 0.024, 0.011);
+      const sleepySmile = group(toddler, 0, -0.208, faceDepth(0, -0.208));
+      sleepySmile.rotation.x = 0.36;
+      smile(sleepySmile, cocoa, 0, 0.013, 0.009, 0.056, 0.03, 0.011);
+      batch(sleepySmile);
+      const happyMouth = group(toddler, 0, -0.216, faceDepth(0, -0.216));
+      happyMouth.rotation.x = 0.37;
+      const grin = new T.Shape();
+      grin.moveTo(-0.092, 0.042);
+      grin.bezierCurveTo(-0.075, -0.096, 0.075, -0.096, 0.092, 0.042);
+      grin.quadraticCurveTo(0, 0.011, -0.092, 0.042);
+      mesh(happyMouth, shapeGeo(grin, 0.008, 0.009), cocoa);
+      ball(happyMouth, blush, 0, -0.031, 0.013, 0.051, 0.02, 0.007);
+      const surprised = ball(toddler, cocoa, 0, -0.211, faceDepth(0, -0.211), 0.032, 0.04, 0.016);
+      const nightshirt = group(scene);
+      ball(nightshirt, pajamas, 0, 0, 0, 0.379, 0.496, 0.31);
+      for (const s of [-1, 1]) {
+        ball(nightshirt, cream, 0.128 * s, 0.136, 0.235, 0.15, 0.089, 0.092).rotation.z = s * 0.23;
+        ball(nightshirt, roseRibbon, s * 0.063, 0.087, 0.307, 0.075, 0.053, 0.032).rotation.z = s * 0.35;
+      }
+      ball(nightshirt, gold, 0, 0.087, 0.333, 0.036);
+      for (let y of [-0.04, -0.16]) heart(nightshirt, cream, 0, y, 0.304, 0.035);
+      batch(nightshirt);
+      const tinyArms = [-1, 1].map((s) => {
+        const sleeve = ball(scene, pajamas, 0, 0, 0, 0.119, 0.24, 0.119),
+          hand = group(scene),
+          cuff = group(scene);
+        ball(hand, peach, 0, 0, 0, 0.108, 0.121, 0.092);
+        ball(hand, peach, -s * 0.083, 0.015, 0.024, 0.048, 0.071, 0.05).rotation.z = s * 0.49;
+        for (let j = -1; j <= 1; j++) ball(hand, peach, j * 0.048, 0.078, 0.018, 0.04, 0.056 - abs(j) * 0.012, 0.057);
+        for (let j = 0; j < 9; j++)
+          ball(cuff, pip, 0.09 * sin((j * tau) / 9), 0, 0.09 * cos((j * tau) / 9), 0.041, 0.05, 0.041);
+        batch(hand);
+        batch(cuff);
+        return { s, sleeve, hand, cuff };
+      });
       const blanket = group(scene, -1.743, 0.857, 0.343);
       blanket.rotation.y = -0.14;
       const babyCover = mat('#fff5e7', 'knit');
@@ -1994,13 +2220,6 @@
         star(blanket, x > 0 ? maple : pink, x, y, z + 0.01, 0.048, x).rotation.set(-(y - 0.026) * 4, (x - 0.108) * 0.8, x);
       }
       for (let i = -1; i <= 1; i++) ball(blanket, white, 0.29 + i * 0.079, 0.119, 0.66, 0.081, i ? 0.056 : 0.084, 0.041);
-      for (let s of [-1, 1]) {
-        let x = -0.345 + s * 0.346;
-        ball(blanket, bonnet, x, 0.24, 0.266, 0.158, 0.113, 0.126);
-        ball(blanket, peach, x - s * 0.03, 0.294, 0.337, 0.106, 0.089, 0.105);
-        for (let j = -1; j <= 1; j++) ball(blanket, peach, x - s * 0.015 + j * 0.042, 0.316, 0.412, 0.03, 0.041, 0.036);
-      }
-      batch(toddler);
       batch(blanket);
       // A jointed Father Christmas. All pivots are relative to the soles of his boots.
       const santa = group(scene),
@@ -2253,6 +2472,13 @@
         powder = points(83, flakes, ice),
         stars = points(86, sparkTex, ice);
       const hearts = Array.from({ length: 13 }, () => heart(scene, basic('#ff739c', 1.62), 0, 0, 0, 0.03));
+      const joyHearts = [-1, 1, -1, 1].map((side, i) => {
+        const puff = group(scene);
+        heart(puff, basic(i % 2 ? '#ff6291' : '#ff90bb', 1.6), 0, 0, 0, 0.109, -side * 0.27);
+        glow(puff, 0, 0, -0.04, 0.56, '#ff5581', 0.6);
+        ball(puff, glint, -0.04, 0.04, 0.022, 0.014);
+        return puff;
+      });
       const bubble = group(scene);
       heart(bubble, basic('#ff6396', 1.9), 0, 0, 0, 0.171, -0.11);
       ball(bubble, glint, -0.058, 0.06, 0.047, 0.021);
@@ -2276,6 +2502,7 @@
         );
         return p;
       });
+      const duration = 22;
       let portrait = false,
         cover = true,
         clock = 0,
@@ -2433,16 +2660,25 @@
         });
         const joy = float(14.43, 17.21, t);
         bubble.visible = joy > 0.01;
-        bubble.position.set(-1.74 + 0.09 * sin(clock * 2), 2.01 + ease(14.39, 17.21, t) * 0.66, 0.29);
+        bubble.position.set(-1.72 + 0.09 * sin(clock * 2), 2.18 + ease(14.39, 17.21, t) * 0.66, 0.29);
         bubble.scale.setScalar(joy ** 0.47);
         const u = unwrapped;
+        joyHearts.forEach((puff, i) => {
+          const k = clamp(((u > 0 ? u - 0.46 : t - 20.09) - i * 0.184) / 1.12);
+          puff.visible = k > 0 && k < 1;
+          if (puff.visible) {
+            const s = i % 2 ? 1 : -1;
+            puff.position.set(-1.75 + s * (0.625 + k * 0.269 + 0.054 * sin(tau * k + i)), 2.01 + 0.716 * k, 0.456);
+            puff.scale.setScalar(sin(PI * k) ** 0.66);
+          }
+        });
         balloons.forEach((o, i) => {
           let a = clamp((u - 0.13 * i) / 4.5);
           o.visible = a > 0 && a < 1;
           if (o.visible) {
             o.position.set(
-              p.x + (i - 2) * 0.81 * ease(0, 0.57, a) + 0.1 * sin(5 * a + i),
-              0.9 + 4.42 * a,
+              p.x + (i - 1.2) * 0.59 * ease(0, 0.52, a) + 0.1 * sin(5 * a + i),
+              0.9 + (4.55 + 0.46 * cos(2.8 * i)) * a,
               1.31 + cos(i * 7) * 0.38,
             );
             o.scale.setScalar(ease(0, 0.145, a) * (1 - ease(0.88, 1, a)));
@@ -2485,7 +2721,7 @@
         if (!follow && freeLens) {
           const isClose = elapsed !== null;
           camera.fov = max(freeLens.fov, (360 / PI) * Math.atan(freeLens.span / camera.aspect));
-          lens(portrait ? 0 : isClose ? -0.116 : 0, portrait && isClose ? 0.115 : -0.042);
+          lens(portrait ? 0 : isClose ? -0.085 : 0, portrait && isClose ? 0.115 : -0.042);
         } else lens();
         clouds.forEach((m) => (m.uniforms.height.value = composer.readBuffer.height));
         contact.uniforms.pixel.value.set(1 / composer.readBuffer.width, 1 / composer.readBuffer.height);
@@ -2495,7 +2731,7 @@
       let shadowTime = -1;
       function paint() {
         // Reuse depth shadows for quiet frames. The light rigs and contact shading stay live.
-        const moving = (time > 4 && time < 20) || (elapsed !== null && clock - elapsed < 4.9);
+        const moving = (time > 4 && time < duration) || (elapsed !== null && clock - elapsed < 4.9);
         renderer.shadowMap.autoUpdate = false;
         if (moving || clock - shadowTime > 0.32 || clock < shadowTime) {
           renderer.shadowMap.needsUpdate = true;
@@ -2536,7 +2772,10 @@
         [15.49, -1.37, 2.49, 8.48, -0.79, 1.54, 0.62, 29.7, 4.92],
         [16.89, -0.93, 2.58, 9.13, -0.44, 1.58, 0.11, 28.5, 5.42],
         [18.3, 0.43, 3.08, 10.5, -0.51, 2.21, 0, 29, 6.03],
-        [20, 1.18, 3.39, 11.14, -0.37, 1.82, 0, 28.75, 6.82],
+        [18.91, 0.55, 2.84, 9.42, -0.86, 1.65, 0.19, 28.2, 5.23],
+        [19.82, 0.31, 2.43, 7.53, -1.13, 1.48, 0.49, 28.9, 3.92],
+        [20.76, 0.04, 2.55, 7.86, -1.07, 1.42, 0.47, 29.6, 4.07],
+        [duration, 1.18, 3.39, 11.14, -0.37, 1.82, 0, 28.75, 6.82],
       ];
       const journey = [
         // time, feet x/y/z, yaw, somersault tilt, scale
@@ -2563,15 +2802,75 @@
         [18.86, -1.29, 0.038, -2.99, -1.05, 0.072, 0.81],
         [19.39, -1.23, -1.92, -3.53, 0, 0, 0.68],
       ];
+      // After the window closes: stir, rub an eye, spot the bow and clap three times.
+      // The same rig reacts a second time when the visitor reveals the bunny.
+      function animateGirl(t, u, breath) {
+        const dream = float(14.37, 16.5, t),
+          wiggle = sin(t * 8) * dream;
+        const stir = ease(18.58, 19.09, t),
+          sit = ease(18.96, 19.86, t);
+        const look = ease(19.42, 19.93, t),
+          delight = ease(20.03, 20.31, t);
+        const rub = ease(18.78, 19.09, t) * (1 - ease(19.28, 19.58, t));
+        const clapTime = u > 0 ? u - 0.43 : t - 20.12;
+        const applause = ease(0, 0.19, clapTime) * (1 - ease(1.21, 1.56, clapTime));
+        const beat = 0.5 + 0.5 * cos(((clapTime - 0.12) * tau) / 0.41);
+        const bounce = applause * beat;
+        const surprise = float(19.52, 20.19, t) + float(0, 0.57, u);
+        const laugh = float(20.38, 20.97, t) + float(0.69, 1.27, u);
+        const idle = ease(21.64, duration, t),
+          rabbit = ease(0.12, 0.82, u);
+        const sway = (0.031 * idle + 0.086 * applause) * sin(clock * 3.8);
+        const y = 1.45 + 0.012 * breath + 0.026 * dream + 0.034 * stir + 0.502 * sit + 0.101 * bounce + 0.058 * surprise;
+        const x = -1.853 + 0.103 * sit + sway;
+        baby.position.set(x, y, 0.303 - 0.104 * sit + 0.031 * look);
+        baby.rotation.set(
+          -0.254 + 0.261 * sit + 0.263 * look - 0.174 * delight - 0.067 * rabbit - 0.088 * bounce + 0.036 * idle * breath,
+          0.177 + 0.117 * wiggle + 0.483 * look - 0.178 * delight + 0.041 * idle * cos(clock * 1.64),
+          0.136 + 0.083 * wiggle + 0.015 * breath - 0.175 * sit + 0.13 * rub + 0.085 * delight + sway,
+          'YXZ',
+        );
+        nightshirt.position.set(x - 0.043, y - 0.642, 0.159);
+        nightshirt.rotation.set(-0.44 * (1 - sit), 0.34 * sit, -0.13 + 0.061 * sit + sway);
+        nightshirt.scale.y = 1 + 0.025 * breath - 0.087 * bounce;
+        blanket.scale.set(1, 1 + 0.056 * breath + 0.146 * dream - 0.19 * sit, 1 + 0.011 * breath);
+        blanket.position.set(-1.743 + 0.081 * sit, 0.877 + breath * 0.01 - 0.02 * sit, 0.343 + 0.079 * sit);
+        // Wide eyes track the present. A slow blink gives way to crescents when she laughs.
+        const openness =
+          (0.42 * float(18.64, 19.13, t) + ease(19.31, 19.69, t)) * (1 - pow(max(0, cos(clock * 2.14 + 1.4)), 108) * idle);
+        for (const { s, lid, brow, bright, laugh: arc } of girlEyes) {
+          const open = openness * (1 - laugh);
+          lid.visible = open < 0.18 && laugh <= 0.5;
+          arc.visible = laugh > 0.5;
+          bright.visible = !lid.visible && !arc.visible;
+          bright.scale.set(1 + 0.11 * surprise, max(0.01, open) * (1 + 0.18 * surprise), 1);
+          bright.position.set(0.015 * look, -0.017 * look + 0.012 * rabbit, -s * 0.002);
+          brow.position.y = 0.095 + 0.044 * open + 0.018 * surprise;
+          brow.rotation.z = -s * 0.093 * (1 + rub);
+        }
+        sleepySmile.visible = surprise < 0.16 && delight < 0.17;
+        surprised.visible = surprise >= 0.16 && (!delight || u > 0);
+        happyMouth.visible = !sleepySmile.visible && !surprised.visible;
+        happyMouth.scale.set(0.84 + 0.18 * applause, 0.68 + 0.45 * applause + 0.093 * breath, 1);
+        for (const { s, sleeve, hand, cuff } of tinyArms) {
+          const start = V(x + s * 0.247, y - 0.569, 0.256 - s * 0.07 * sit);
+          const end = V(x + s * 0.412 + 0.104 * sit, 1.199 + 0.021 * breath + 0.175 * sit, 0.716 - 0.057 * sit);
+          if (s < 0) end.lerp(V(x - 0.169 + 0.028 * sin(t * 24), y - 0.061 + 0.047 * cos(t * 24), 0.916), rub);
+          const clasp = 0.09 + 0.19 * beat;
+          end.lerp(V(x + 0.187 + s * clasp, y - 0.485 + 0.02 * beat, 0.827 - s * clasp * 0.32), applause);
+          const dir = end.clone().sub(start).normalize();
+          sleeve.position.copy(start).lerp(end, 0.46);
+          sleeve.scale.y = start.distanceTo(end) * 0.48 + 0.046;
+          sleeve.quaternion.setFromUnitVectors(up, dir);
+          cuff.quaternion.copy(sleeve.quaternion);
+          cuff.position.copy(end).addScaledVector(dir, -0.111);
+          hand.position.copy(end);
+          hand.rotation.set(0.68 * (1 - sit) - 0.41 * rub, 0.49 * sit - 0.73 * s * applause, s * (0.43 - 0.31 * applause));
+        }
+      }
       function actors(t, u) {
-        const breath = sin(clock * 1.94),
-          happy = float(14.37, 16.5, t),
-          q = sin(t * 8) * happy;
-        baby.position.y = 1.367 + 0.012 * breath + 0.025 * happy;
-        baby.rotation.z = q * 0.094 + 0.015 * breath;
-        baby.rotation.y = q * 0.123;
-        blanket.scale.set(1, 1 + 0.056 * breath + 0.146 * happy, 1 + 0.011 * breath);
-        blanket.position.y = 0.877 + breath * 0.01;
+        const breath = sin(clock * 1.94);
+        animateGirl(t, u, breath);
         const walking = float(8.93, 9.97, t),
           steps = sin(PI * 2 * clamp((t - 8.94) / 1.02)),
           hop = abs(steps) * 0.129;
@@ -2822,17 +3121,17 @@
         }
         const [x, y, z, a, b, c, fov, width] = track(shots, t),
           zoom = ease(0, 1.35, opened);
-        let eye = V(x, y, z).lerp(V(portrait ? 0.38 : 1.09, 2.5, portrait ? 7.3 : 6.19), zoom);
-        const focus = V(a, b, c).lerp(V(-0.18, 1.11, 1.18), zoom);
+        let eye = V(x, y, z).lerp(V(portrait ? 0.38 : 1.09, 2.54, portrait ? 7.3 : 7.29), zoom);
+        const focus = V(a, b, c).lerp(V(portrait ? -0.48 : -0.276, portrait ? 1.11 : 1.24, 1.18), zoom);
         if (portrait) {
           eye.x *= 0.58;
           eye.y += 0.12;
         }
         let angle = max(
           mix(fov, 31, zoom),
-          (Math.atan(mix(width, 3.82, zoom) / (2 * aspect * eye.distanceTo(focus))) * 360) / PI,
+          (Math.atan(mix(width, 3.99, zoom) / (2 * aspect * eye.distanceTo(focus))) * 360) / PI,
         );
-        let ox = portrait ? 0 : -0.116 * zoom,
+        let ox = portrait ? 0 : -0.085 * zoom,
           oy = portrait ? mix(-0.035, 0.115, zoom) : -0.044 - 0.012 * ease(13.9, 15, t);
         if (cameraSwitch) {
           let { pos, target, angle0, start } = cameraSwitch,
@@ -2858,16 +3157,16 @@
           cameraSwitch = { pos: camera.position.clone(), target: controls.target.clone(), angle0: camera.fov, start: clock };
         else {
           cameraSwitch = null;
-          const fov = elapsed !== null ? 31 : time >= 20 ? 28.75 : min(camera.fov, 31);
+          const fov = elapsed !== null ? 31 : time >= duration ? 28.75 : min(camera.fov, 31);
           freeLens = {
             fov,
-            span: portrait ? Math.tan((camera.fov * PI) / 360) * camera.aspect : elapsed !== null ? 0.306 : 0.299,
+            span: portrait ? Math.tan((camera.fov * PI) / 360) * camera.aspect : elapsed !== null ? 0.319 : 0.299,
           };
           controls.update();
         }
         syncButtons();
       }
-      const chapters = ['平安夜', '悄悄来客', '粉色魔法', '晚安，宝宝'],
+      const chapters = ['平安夜', '悄悄来客', '粉色魔法', '甜梦醒来'],
         tag = $('chapter'),
         tip = $('open');
       let chapter = -1,
@@ -2923,18 +3222,18 @@
         );
       }
       function finish() {
-        time = 20;
+        time = duration;
         playing = false;
         tag.hidden = true;
         if (follow) {
           cameraSwitch = null;
-          frameCamera(20, 0);
+          frameCamera(duration, 0);
           setFollow(false);
         }
         tip.hidden = false;
       }
       function unbox() {
-        if (cover || time < 20) return;
+        if (cover || time < duration) return;
         if (elapsed !== null) {
           $('card').hidden = false;
           cardClosed = false;
@@ -2948,7 +3247,7 @@
       }
       function overlay(u) {
         if (cover) return;
-        if (time < 20) {
+        if (time < duration) {
           const which = time < 4 ? 0 : time < 10 ? 1 : time < 16 ? 2 : 3;
           if (chapter !== which) {
             chapter = which;
@@ -2956,7 +3255,7 @@
             tag.lastElementChild.textContent = chapters[chapter];
             gsap.fromTo(tag, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.63 });
           }
-          tag.style.setProperty('--prog', time * 5 + '%');
+          tag.style.setProperty('--prog', (time / duration) * 100 + '%');
         } else {
           if (u > 1.42 && !cardShown) {
             cardShown = true;
@@ -2968,9 +3267,13 @@
           }
           tip.hidden = elapsed !== null && !cardClosed;
           if (!tip.hidden) {
-            const p = V(0, 1.266, 0).applyMatrix4(gift.root.matrixWorld).project(camera);
+            const below = innerWidth <= 680;
+            const p = V(0, below ? 0.02 : 1.266, below ? 0.46 : 0)
+              .applyMatrix4(gift.root.matrixWorld)
+              .project(camera);
             tip.style.left = max(92, min(innerWidth - 92, (1 + p.x) * innerWidth * 0.5)) + 'px';
-            tip.style.top = max(85, min(innerHeight - 120, (1 - p.y) * innerHeight * 0.5 - 8)) + 'px';
+            tip.style.top =
+              max(85, min(innerHeight - (below ? 156 : 120), (1 - p.y) * innerHeight * 0.5 + (below ? 31 : -8))) + 'px';
             tip.lastElementChild.textContent = cardClosed ? '查看祝福' : '轻点打开惊喜';
           }
         }
@@ -3012,16 +3315,16 @@
         'pointerdown',
         (e) => {
           down = [e.clientX, e.clientY];
-          if (time === 20 && follow && elapsed === null) setFollow(false);
+          if (time === duration && follow && elapsed === null) setFollow(false);
         },
         true,
       );
       canvas.addEventListener('pointermove', (e) => {
-        if (time === 20 && e.pointerType === 'mouse')
+        if (time === duration && e.pointerType === 'mouse')
           canvas.style.cursor = hit(e) ? 'pointer' : e.buttons ? 'grabbing' : 'grab';
       });
       canvas.addEventListener('pointerup', (e) => {
-        if (down && time === 20 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7 && hit(e)) unbox();
+        if (down && time === duration && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7 && hit(e)) unbox();
         down = null;
       });
       $('close').onclick = () => {
@@ -3066,7 +3369,7 @@
             wind([0.42, 0.3, 0.83, 0.55, 1, 0.62][scheduled]);
             scheduled++;
           }
-          if (time >= 20) finish();
+          if (time >= duration) finish();
         }
         const u = elapsed === null ? 0 : clock - elapsed;
         frameCamera(time, u);
